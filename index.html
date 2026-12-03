@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📱 禮物 沉浸式音樂劇</title>
+    <style>
+        body { font-family: sans-serif; background-color: #0B192C; color: #F1F6F9; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 90vh; text-align: center; }
+        .container { width: 100%; max-width: 380px; background: rgba(255, 255, 255, 0.05); padding: 30px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.1); box-sizing: border-box; }
+        .page { display: none; }
+        .active { display: block; animation: fadein 0.5s ease; }
+        @keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+        h2 { color: #FFD700; font-size: 24px; margin-bottom: 10px; }
+        textarea { width: 100%; height: 110px; padding: 12px; margin-top: 15px; border-radius: 10px; border: none; font-size: 16px; box-sizing: border-box; background: white; color: #222; resize: none; }
+        .vote-btn { width: 100%; padding: 14px; margin: 10px 0; border: none; border-radius: 25px; font-size: 16px; font-weight: bold; background: rgba(255,255,255,0.08); color: white; cursor: pointer; border: 1px solid rgba(255,255,255,0.2); }
+        .main-btn { width: 100%; padding: 16px; margin-top: 15px; font-size: 18px; font-weight: bold; border-radius: 12px; border: none; cursor: pointer; color: white; }
+        .btn-red { background: #D80032; }
+        .btn-green { background: #2ECC71; }
+        .btn-gray { background: #7F8C8D; }
+
+        /* ---------- 跟著簡報顯示的內容 ---------- */
+        .s-kicker { font-size: 13px; letter-spacing: 3px; color: rgba(255,215,0,0.7); margin-bottom: 14px; }
+        .s-chapter { font-size: 32px; font-weight: bold; color: #FFD700; line-height: 1.4; margin: 30px 0; }
+        .s-title { font-size: 26px; font-weight: bold; color: #FFD700; line-height: 1.35; margin: 0 0 18px; }
+        .s-line { font-size: 17px; line-height: 1.7; margin: 6px 0; color: #E1E5EA; }
+        .s-lyrics .s-line { font-size: 20px; line-height: 1.8; margin: 4px 0; color: #F1F6F9; }
+        .s-lyrics .s-line.latin { font-size: 15px; color: rgba(241,246,249,0.6); margin-top: 12px; }
+        .s-lyrics .s-line.latin + .s-line.latin { margin-top: 0; }
+        .s-note { text-align: left; background: rgba(255,215,0,0.06); border-left: 3px solid #FFD700; padding: 18px 18px 14px; border-radius: 10px; }
+        .s-note .s-title { font-size: 20px; }
+        .s-text .s-line { font-size: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="container" id="lobby">
+    <!-- 歡迎 -->
+    <div id="p-welcome" class="page active">
+        <h2>🎄 沉浸式互動音樂劇</h2>
+        <p>連線成功！請把手機轉為靜音，<br>畫面會跟著演出自動切換。</p>
+    </div>
+
+    <!-- 跟著簡報的內容（由 slides-content.js 產生） -->
+    <div id="p-slide" class="page"></div>
+
+    <!-- 互動 1 -->
+    <div id="p-interactive1" class="page">
+        <h2>🎁 遇見起點</h2>
+        <p>你還記得你人生第一個禮物嗎？</p>
+        <textarea id="ans-1" placeholder="填寫您最美好的童年回憶..."></textarea>
+        <button id="btn-1" class="main-btn btn-red" onclick="submitQ1()">點我傳上大螢幕</button>
+    </div>
+
+    <!-- 互動 2 -->
+    <div id="p-interactive2" class="page">
+        <h2>🏃‍♂️ 青春的追逐</h2>
+        <p>你年輕時追逐的是什麼呢？</p>
+        <button class="vote-btn" onclick="submitQ2('金錢')">💰 金錢財富</button>
+        <button class="vote-btn" onclick="submitQ2('娛樂')">🎮 娛樂享受</button>
+        <button class="vote-btn" onclick="submitQ2('課業')">📚 課業成就</button>
+        <button class="vote-btn" onclick="submitQ2('掌聲')">👏 掌聲認同</button>
+        <button class="vote-btn" onclick="submitQ2('其他')">❓ 其他</button>
+    </div>
+
+    <!-- 互動 3 -->
+    <div id="p-interactive3" class="page">
+        <h2>✉️ 收到一封新訊息</h2>
+        <p>你願意接受這份來自天父永恆的愛嗎？</p>
+        <button class="main-btn btn-green" onclick="submitQ3('我願意')">🙋‍♂️ 我願意接受</button>
+        <button class="main-btn btn-gray" onclick="submitQ3('再想想')">💭 再想想看</button>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, onValue, push, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { firebaseConfig, ROOT } from "./firebase-config.js";
+    import { SLIDES } from "./slides-content.js";
+
+    const db = getDatabase(initializeApp(firebaseConfig));
+
+    // 往前找到第一個不是 "same" 的頁面內容
+    function resolveSlide(n) {
+        for (let i = n; i >= 1; i--) {
+            const s = SLIDES[i];
+            if (s && s.type !== 'same') return s;
+        }
+        return { type: 'welcome' };
+    }
+
+    function el(tag, cls, text) {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text != null) e.textContent = text;
+        return e;
+    }
+
+    function renderSlide(s) {
+        const box = document.getElementById('p-slide');
+        box.innerHTML = '';
+        const lines = s.lines || [];
+        if (s.type === 'chapter') {
+            box.appendChild(el('div', 's-chapter', s.title));
+        } else if (s.type === 'info') {
+            box.appendChild(el('div', 's-kicker', '♪ NOW PLAYING'));
+            box.appendChild(el('div', 's-title', s.title));
+            lines.forEach(t => box.appendChild(el('div', 's-line', t)));
+        } else if (s.type === 'lyrics') {
+            const wrap = el('div', 's-lyrics');
+            lines.forEach(t => {
+                const latin = /^[\x00-\x7F’'…]+$/.test(t);   // 英文歌詞用小字
+                wrap.appendChild(el('div', 's-line' + (latin ? ' latin' : ''), t));
+            });
+            box.appendChild(wrap);
+        } else if (s.type === 'note') {
+            const card = el('div', 's-note');
+            card.appendChild(el('div', 's-title', s.title));
+            lines.forEach(t => card.appendChild(el('div', 's-line', t)));
+            box.appendChild(card);
+        } else {
+            const wrap = el('div', 's-text');
+            if (s.title) wrap.appendChild(el('div', 's-title', s.title));
+            lines.forEach(t => wrap.appendChild(el('div', 's-line', t)));
+            box.appendChild(wrap);
+        }
+    }
+
+    let shownKey = null;
+    function showPage(id, key) {
+        if (key === shownKey) return;          // 內容沒變就不重畫，避免打斷正在輸入的觀眾
+        shownKey = key;
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        (document.getElementById('p-' + id) || document.getElementById('p-welcome')).classList.add('active');
+        window.scrollTo(0, 0);
+    }
+
+    // state = { scene: 'auto' | 'welcome' | 'interactive1..3', slide: 頁碼 }
+    // scene 為 'auto' 時跟著簡報頁碼；其他值是大螢幕手動切換
+    onValue(ref(db, ROOT + '/state'), snap => {
+        const st = snap.val() || {};
+        if (st.scene && st.scene !== 'auto') { showPage(st.scene, 'scene:' + st.scene); return; }
+        const s = resolveSlide(st.slide || 1);
+        if (s.type === 'interactive') { showPage(s.scene, 'scene:' + s.scene); return; }
+        if (s.type === 'welcome') { showPage('welcome', 'welcome'); return; }
+        const key = 'slide:' + JSON.stringify(s);
+        if (key !== shownKey) renderSlide(s);
+        showPage('slide', key);
+    });
+
+    // 大螢幕按下重置時，清空手機上的輸入框
+    let firstReset = true;
+    onValue(ref(db, ROOT + '/state/resetAt'), () => {
+        if (firstReset) { firstReset = false; return; }
+        document.querySelectorAll('textarea').forEach(t => t.value = "");
+    });
+
+    function send(q, answer) {
+        return push(ref(db, ROOT + '/answers/' + q), { answer, ts: serverTimestamp() });
+    }
+
+    window.submitQ1 = async function () {
+        const val = document.getElementById('ans-1').value.trim();
+        if (!val) return alert('請先輸入回憶！');
+        if (val.length > 200) return alert('請精簡在 200 字以內喔！');
+        try {
+            await send('q1', val);
+            alert('已傳送！');
+            document.getElementById('ans-1').value = "";
+        } catch (e) { alert('傳送失敗，請檢查網路後再試一次'); }
+    };
+
+    window.submitQ2 = async function (choice) {
+        try { await send('q2', choice); alert('投票成功：' + choice); }
+        catch (e) { alert('傳送失敗，請檢查網路後再試一次'); }
+    };
+
+    window.submitQ3 = async function (choice) {
+        try { await send('q3', choice); alert('回覆成功：' + choice); }
+        catch (e) { alert('傳送失敗，請檢查網路後再試一次'); }
+    };
+</script>
+</body>
+</html>
