@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>禮物 互動結果</title>
+    <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+    <style>
+        html, body { margin: 0; height: 100%; background: #050C1A; color: #F1F6F9; font-family: sans-serif; overflow: hidden; }
+        #picker { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
+        #picker h2 { color: #FFD700; margin: 0 0 6px; font-size: 22px; }
+        #picker p { margin: 0 0 8px; color: #AAB; font-size: 14px; }
+        .pick { width: 320px; max-width: 80%; padding: 14px; font-size: 17px; font-weight: bold; color: white; background: #2C3E50; border: 1px solid #FFD700; border-radius: 10px; cursor: pointer; }
+        .pick:hover { background: #D80032; }
+        #view { display: none; width: 100%; height: 100%; border: 0; }
+        #change { position: fixed; top: 6px; right: 6px; padding: 4px 8px; font-size: 12px; color: #fff; background: rgba(0,0,0,0.5); border: 1px solid #555; border-radius: 6px; cursor: pointer; opacity: 0; transition: opacity 0.2s; }
+        body:hover #change { opacity: 0.8; }
+    </style>
+</head>
+<body>
+    <div id="picker">
+        <h2>🎁 這一頁要顯示哪一題的結果？</h2>
+        <p>選好後會記在這份簡報裡，放映時自動即時更新</p>
+        <button class="pick" data-q="q1">第一個禮物（回憶牆）</button>
+        <button class="pick" data-q="q2">青春的追逐（投票長條圖）</button>
+        <button class="pick" data-q="q3">新訊息（我願意／再想想）</button>
+    </div>
+    <iframe id="view" title="互動結果"></iframe>
+    <button id="change" style="display:none">更換題目</button>
+
+<script>
+    const KEY = 'giftEmbed';
+    let inOffice = false;
+
+    function getSaved() {
+        if (inOffice) return Office.context.document.settings.get(KEY);
+        return localStorage.getItem(KEY);
+    }
+
+    function save(q) {
+        if (inOffice) {
+            // 設定存在這個增益集的實例裡（跟著投影片存在 .pptx 檔中）
+            Office.context.document.settings.set(KEY, q);
+            Office.context.document.settings.saveAsync();
+        } else {
+            localStorage.setItem(KEY, q);
+        }
+    }
+
+    function show(q) {
+        document.getElementById('picker').style.display = 'none';
+        const view = document.getElementById('view');
+        view.src = '../screen.html?embed=' + encodeURIComponent(q);
+        view.style.display = 'block';
+        document.getElementById('change').style.display = 'block';
+    }
+
+    function showPicker() {
+        document.getElementById('view').style.display = 'none';
+        document.getElementById('view').src = 'about:blank';
+        document.getElementById('change').style.display = 'none';
+        document.getElementById('picker').style.display = 'flex';
+    }
+
+    document.querySelectorAll('.pick').forEach(b => b.addEventListener('click', () => {
+        save(b.dataset.q);
+        show(b.dataset.q);
+    }));
+    document.getElementById('change').addEventListener('click', showPicker);
+
+    function start() {
+        const q = getSaved();
+        if (q === 'q1' || q === 'q2' || q === 'q3') show(q); else showPicker();
+    }
+
+    if (window.Office && Office.onReady) {
+        Office.onReady(info => { inOffice = !!info.host; start(); });
+    } else {
+        start();
+    }
+</script>
+</body>
+</html>
