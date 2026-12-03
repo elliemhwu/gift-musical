@@ -31,6 +31,25 @@
         .ctrl-btn { background: #2C3E50; color: white; border: none; padding: 10px 15px; margin: 0 8px; font-size: 14px; font-weight: bold; border-radius: 5px; cursor: pointer; }
         .ctrl-btn:hover { background: #34495E; }
         .ctrl-btn-active { background: #D80032 !important; }
+
+        /* ---------- 嵌入投影片模式：screen.html?embed=q1 / q2 / q3 ---------- */
+        body.embed .qr-sidebar, body.embed .control-bar { display: none; }
+        body.embed .content-area { width: 100%; margin: 0; padding: 4vh 5vw; }
+        body.embed .screen-box { max-width: none; }
+        body.embed h1 { font-size: 5.2vw; margin: 0 0 2vh; }
+        body.embed p { font-size: 2.6vw; margin: 0 0 1vh; }
+        body.embed .wall-box { height: 62vh; margin-top: 2vh; padding: 2vh 2.5vw; }
+        body.embed li { font-size: 3vw; padding: 1.4vh 0; }
+        body.embed .chart-box { margin-top: 2vh; padding: 2vh 2.5vw; }
+        body.embed .bar-container { font-size: 2.8vw; margin: 2.2vh 0; }
+        body.embed .bar-label { width: 15vw; }
+        body.embed .bar-wrapper { height: 5vh; border-radius: 2.5vh; }
+        body.embed .bar-count { width: 10vw; }
+        body.embed .choice-box { margin-top: 5vh; }
+        body.embed .choice-card { padding: 4vh 2vw; }
+        body.embed .choice-card > div:first-child { font-size: 3.4vw !important; }
+        body.embed .count-num { font-size: 9vw; }
+        body.embed.transparent, body.embed.transparent .content-area { background: transparent; }
     </style>
 </head>
 <body>
@@ -97,9 +116,19 @@
 
     const db = getDatabase(initializeApp(firebaseConfig));
 
+    // 嵌入投影片模式：只顯示固定一題的結果，不顯示 QR code 和控制面板，也不接受鍵盤快捷鍵
+    const params = new URLSearchParams(location.search);
+    const EMBED = { q1: 'interactive1', q2: 'interactive2', q3: 'interactive3' }[params.get('embed')];
+    if (EMBED) {
+        document.body.classList.add('embed');
+        if (params.get('bg') === 'transparent') document.body.classList.add('transparent');
+    }
+
     // ---------- QR Code ----------
     const phoneUrl = new URL('index.html', window.location.href).href;
-    if (window.location.protocol === 'file:') {
+    if (EMBED) {
+        // 嵌入模式不需要 QR code
+    } else if (window.location.protocol === 'file:') {
         document.getElementById('qrcode').innerHTML =
             '<div style="color:#D80032;width:180px;font-size:14px;">⚠️ 目前是直接開本機檔案，手機無法連入。<br>請先把整個資料夾部署到網路上（例如 Firebase Hosting），再用網址開啟本頁。</div>';
     } else {
@@ -147,7 +176,11 @@
     }
 
     // 大螢幕重新整理時，接回資料庫裡目前的環節
-    onValue(ref(db, ROOT + '/state'), snap => renderState(snap.val() || {}));
+    if (EMBED) {
+        renderScene(EMBED);
+    } else {
+        onValue(ref(db, ROOT + '/state'), snap => renderState(snap.val() || {}));
+    }
 
     // ---------- 重置 ----------
     function resetAllData() {
@@ -160,6 +193,7 @@
     window.resetAllData = resetAllData;
 
     window.addEventListener('keydown', (e) => {
+        if (EMBED) return;
         if (e.key === '0') switchScene('auto');
         if (e.key === '1') switchScene('welcome');
         if (e.key === '2') switchScene('interactive1');
